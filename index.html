@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Immunity Instability</title>
+    <style>
+        body {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            max-width: 950px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+            background-color: #fcfcfc;
+        }
+        h2 {
+            border-bottom: 2px solid #4CAF50;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        .controls {
+            background: #eee;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 10px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 12px;
+            margin-bottom: 15px;
+        }
+        select {
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 25px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .table-container {
+            margin-top: 20px;
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            background-color: white;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+            color: #333;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        tr:hover {
+            background-color: #e8f5e9;
+        }
+        .error-msg {
+            color: #d32f2f;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+        .count-info {
+            margin-left: 10px;
+            font-size: 0.9em;
+            color: #666;
+        }
+        code {
+            background-color: #eee;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: monospace;
+            color: #c7254e;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Portal Immunity Instability</h2>
+    
+    <textarea id="inputData" placeholder="@_2025-12-13-01:30:00UTC... のようなデータをここに貼り付け"></textarea>
+    
+    <div class="controls">
+        <label for="timezoneSelect"><b>変換先の地域:</b></label>
+        <select id="timezoneSelect">
+            <option value="Asia/Tokyo" selected>日本 (JST / GMT+9)</option>
+            <option value="UTC">協定世界時 (UTC / GMT)</option>
+            <option value="America/New_York">米国東部 (EST/EDT / New York)</option>
+            <option value="America/Los_Angeles">米国西部 (PST/PDT / Los Angeles)</option>
+            <option value="Europe/London">英国 (GMT/BST / London)</option>
+            <option value="Europe/Paris">中央ヨーロッパ (CET/CEST / Paris)</option>
+            <option value="Asia/Shanghai">中国 (CST / Shanghai)</option>
+            <option value="Australia/Sydney">シドニー (AEST/AEDT)</option>
+            <option value="Pacific/Honolulu">ハワイ (HST)</option>
+        </select>
+
+        <button onclick="processData()">変換して表示</button>
+        <span id="countInfo" class="count-info"></span>
+    </div>
+
+    <div id="errorMsg" class="error-msg"></div>
+
+    <div class="table-container">
+        <table id="resultTable" style="display:none;">
+            <thead>
+                <tr>
+                    <th style="width: 50px;">No.</th>
+                    <th id="convertedHeader">変換後日時</th>
+                    <th>元のUTC日時</th>
+                    <th>所要時間</th>
+                    <th>ID</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        function processData() {
+            const input = document.getElementById('inputData').value;
+            const timeZone = document.getElementById('timezoneSelect').value;
+            const tableBody = document.getElementById('tableBody');
+            const resultTable = document.getElementById('resultTable');
+            const errorMsg = document.getElementById('errorMsg');
+            const countInfo = document.getElementById('countInfo');
+            const convertedHeader = document.getElementById('convertedHeader');
+
+            // 初期化
+            tableBody.innerHTML = '';
+            errorMsg.textContent = '';
+            resultTable.style.display = 'none';
+            countInfo.textContent = '';
+
+            if (!input.trim()) {
+                errorMsg.textContent = 'データを入力してください。';
+                return;
+            }
+
+            // ヘッダー名を現在選択されているタイムゾーン名に変更
+            const selectedText = document.getElementById('timezoneSelect').options[document.getElementById('timezoneSelect').selectedIndex].text;
+            convertedHeader.textContent = `変換後日時 (${selectedText})`;
+
+            // 正規表現パターン: @_YYYY-MM-DD-HH:MM:SSUTC:XXmin---ID---
+            const regex = /@_(\d{4}-\d{2}-\d{2}-\d{2}:\d{2}:\d{2})UTC:(.*?)---(.*?)---/g;
+            
+            let match;
+            let count = 0;
+            const rows = [];
+
+            while ((match = regex.exec(input)) !== null) {
+                count++;
+                const rawDateStr = match[1]; // 例: 2025-12-13-01:30:00
+                const duration = match[2];
+                const id = match[3];
+
+                // 日付文字列の解析
+                const parts = rawDateStr.split('-');
+                
+                if (parts.length >= 4) {
+                    // ISO 8601形式 (YYYY-MM-DDTHH:MM:SSZ) に整形してDateオブジェクト作成
+                    // parts[3] は "01:30:00" のようになっている
+                    const isoString = `${parts[0]}-${parts[1]}-${parts[2]}T${parts[3]}Z`;
+                    const dateObj = new Date(isoString);
+
+                    // 選択されたタイムゾーンでフォーマット
+                    let localDateStr;
+                    try {
+                        localDateStr = dateObj.toLocaleString('ja-JP', {
+                            timeZone: timeZone,
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                            hour12: false
+                        });
+                    } catch (e) {
+                        localDateStr = "Timezone Error";
+                    }
+
+                    rows.push({
+                        no: count,
+                        local: localDateStr,
+                        utc: rawDateStr,
+                        duration: duration,
+                        id: id
+                    });
+                }
+            }
+
+            if (count === 0) {
+                errorMsg.textContent = '有効なデータ形式が見つかりませんでした。';
+                return;
+            }
+
+            // テーブル生成
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${row.no}</td>
+                    <td><b>${row.local}</b></td>
+                    <td>${row.utc}</td>
+                    <td>${row.duration}</td>
+                    <td><code>${row.id}</code></td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            resultTable.style.display = 'table';
+            countInfo.textContent = `${count} 件ヒット`;
+        }
+    </script>
+</body>
+</html>
